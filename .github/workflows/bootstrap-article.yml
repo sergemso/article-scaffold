@@ -352,6 +352,7 @@ jobs:
           git remote set-url origin "https://github.com/${REPO_FULL}.git"
 
           echo "repo_url=https://github.com/$REPO_FULL" >> "$GITHUB_OUTPUT"
+          echo "default_branch=$DEFAULT_BRANCH" >> "$GITHUB_OUTPUT"
           echo "repo_full=$REPO_FULL" >> "$GITHUB_OUTPUT"
           echo "::notice::Created ${REPO_VISIBILITY} repo at https://github.com/$REPO_FULL"
 
@@ -359,6 +360,7 @@ jobs:
         if: always()
         env:
           REPO_URL: ${{ steps.create.outputs.repo_url }}
+          DEFAULT_BRANCH: ${{ steps.create.outputs.default_branch }}
           OWNER: ${{ steps.validate.outputs.owner }}
           REPO_NAME: ${{ steps.validate.outputs.repo_name }}
           REPO_VISIBILITY: ${{ inputs.repo_visibility }}
@@ -376,7 +378,6 @@ jobs:
               echo "|-------|-------|"
               echo "| Repo | [\`${OWNER}/${REPO_NAME}\`](${REPO_URL}) |"
               echo "| Visibility | \`${REPO_VISIBILITY}\` |"
-              DEFAULT_BRANCH="$(cd "$PROJECT_DIR" && git rev-parse --abbrev-ref HEAD)"
               echo "| Default branch | \`${DEFAULT_BRANCH}\` |"
               echo "| Version | \`${VERSION}\` (${VERSION_LABEL}) |"
               echo "| Author | ${AUTHOR_NAME} (ORCID ${AUTHOR_ORCID}) |"

@@ -63,3 +63,15 @@ def test_tokens_come_from_the_app_token_action() -> None:
 def test_repo_creation_passes_visibility_explicitly() -> None:
     text = WORKFLOW.read_text()
     assert 'orgs/${OWNER}/repos' in text and '-F private="$PRIVATE"' in text
+
+
+def test_job_summary_does_not_cd_into_an_unset_project_dir() -> None:
+    """The summary step has no PROJECT_DIR in its env; `cd ""` fails with
+    "cd: null directory". It must read the branch from the create step."""
+    steps = _doc()["jobs"]["bootstrap"]["steps"]
+    step = next(s for s in steps if s.get("name") == "Write job summary")
+    assert "cd " not in step["run"]
+    assert "PROJECT_DIR" not in step["run"]
+    assert step["env"]["DEFAULT_BRANCH"] == "${{ steps.create.outputs.default_branch }}"
+    create = next(s for s in steps if s.get("id") == "create")
+    assert 'echo "default_branch=$DEFAULT_BRANCH"' in create["run"]
