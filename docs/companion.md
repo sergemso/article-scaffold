@@ -81,6 +81,18 @@ An article can declare its place in a series with `related_identifiers` in
 `0064`). A link to a private article repo is refused. Each article declares its own side
 of a link; see the generated repo's `docs/metadata.md`.
 
+## Landing page for Google Scholar
+
+On a release the snapshot also gets `docs/` (landing page, `paper.pdf`, `robots.txt`,
+`sitemap.xml`), generated from `metadata.yaml` and the built PDF (decision 0087). The page has
+the Highwire Press meta tags Google Scholar reads, and `citation_pdf_url` is on the same
+`<owner>.github.io` host. It is on by default; set `landing: false` in `companion.yaml` to turn it
+off. `docs/` in the companion is generated and overwritten on each release.
+
+Once per companion, enable GitHub Pages: Settings, Pages, branch `main`, folder `/docs`
+(or `gh api -X POST repos/OWNER/NAME.public/pages -f 'source[branch]=main' -f 'source[path]=/docs'`).
+The page URL is `https://OWNER.github.io/NAME.public/`. Then submit it to Search Console.
+
 ## Switching Zenodo on
 
 Manual and per companion: zenodo.org, account settings, GitHub tab, sync, toggle the

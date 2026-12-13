@@ -9,6 +9,12 @@ generated repo as `template_version` in `template.json`.
 
 ### Added
 
+- `article companion --build` writes a GitHub Pages landing page into the snapshot (`docs/index.html`,
+  `docs/paper.pdf`, `robots.txt`, `sitemap.xml`) from `metadata.yaml` and the built PDF
+  (decision 0087). It carries Highwire Press meta tags with `citation_pdf_url` on the same
+  `github.io` host, so Google Scholar can link the PDF to the record; JSON-LD, Open Graph tags and a
+  BibTeX block come with it. New optional `companion.yaml` key `landing` (default true). Enable
+  Pages on the companion from `main` `/docs` once.
 - `publish-companion.yml` deposits the PDF and the DOCX on Zenodo as separate files, with one
   source archive and the snapshot's `.zenodo.json` metadata (decision 0086). It runs after the
   Release is created, only when the scaffold has the `ZENODO_TOKEN` secret and the new `zenodo`

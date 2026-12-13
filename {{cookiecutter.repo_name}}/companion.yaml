@@ -5,6 +5,9 @@
 version: 1
 repo: "{{ cookiecutter.github_user }}/{{ cookiecutter.repo_name }}.public"
 branch: main
+# Write docs/ (landing page with Google Scholar meta tags, paper.pdf, robots.txt, sitemap.xml)
+# into the snapshot; enable GitHub Pages on the companion from /docs. See docs/companion.md.
+landing: true
 include:
   - "paper/**"
   - "data/**"
