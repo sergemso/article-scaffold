@@ -37,7 +37,7 @@ def test_default_deposit_shape(tmp_path: Path) -> None:
     assert isinstance(data["version"], str)
     assert data["creators"] == [
         {
-            "name": "Ada Lovelace",
+            "name": "Lovelace, Ada",
             "orcid": "0000-0002-1825-0097",
             "affiliation": "Analytical Engine Institute",
         }
@@ -55,7 +55,7 @@ def test_doi_is_optional_and_omitted_when_empty(tmp_path: Path) -> None:
 
 def test_empty_orcid_and_affiliation_are_omitted(tmp_path: Path) -> None:
     data = _load(render(tmp_path=tmp_path, author_orcid="", author_affiliation=""))
-    assert data["creators"] == [{"name": "Ada Lovelace"}]
+    assert data["creators"] == [{"name": "Lovelace, Ada"}]
 
 
 def test_multiple_creators(tmp_path: Path) -> None:
@@ -110,3 +110,38 @@ def test_unknown_license_is_omitted(tmp_path: Path) -> None:
 def test_publication_type_article(tmp_path: Path) -> None:
     data = _load(render(tmp_path=tmp_path, manuscript_type="Journal Article"))
     assert data["publication_type"] == "article"
+
+
+@pytest.mark.parametrize(
+    ("author", "expected"),
+    [
+        ({"given": "Ludwig", "family": "van Beethoven"}, "van Beethoven, Ludwig"),
+        ({"name": "Lovelace, Ada"}, "Lovelace, Ada"),
+        ({"name": "Plato"}, "Plato"),
+    ],
+)
+def test_author_name_is_family_first(tmp_path: Path, author: dict, expected: str) -> None:
+    project = render(tmp_path=tmp_path)
+    path = project / "metadata.yaml"
+    metadata = yaml.safe_load(path.read_text())
+    metadata["authors"] = [author]
+    metadata.pop("creators", None)
+    path.write_text(yaml.safe_dump(metadata, sort_keys=False, allow_unicode=True))
+    result = run(project, "make", "metadata")
+    assert result.returncode == 0, result.stderr + result.stdout
+    assert [creator["name"] for creator in _load(project)["creators"]] == [expected]
+
+
+def test_cff_style_name_keys_are_read(tmp_path: Path) -> None:
+    project = render(tmp_path=tmp_path)
+    path = project / "metadata.yaml"
+    metadata = yaml.safe_load(path.read_text())
+    metadata["authors"] = [{"given-names": "Ada", "family-names": "Lovelace"}]
+    metadata.pop("creators", None)
+    path.write_text(yaml.safe_dump(metadata, sort_keys=False, allow_unicode=True))
+    result = run(project, "make", "metadata")
+    assert result.returncode == 0, result.stderr + result.stdout
+    assert [creator["name"] for creator in _load(project)["creators"]] == ["Lovelace, Ada"]
+    cff = yaml.safe_load((project / "CITATION.cff").read_text())
+    assert cff["authors"][0]["family-names"] == "Lovelace"
+    assert cff["authors"][0]["given-names"] == "Ada"

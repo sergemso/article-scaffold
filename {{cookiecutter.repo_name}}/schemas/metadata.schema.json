@@ -75,6 +75,8 @@
         "name": {"type": "string", "minLength": 1},
         "given": {"type": "string"},
         "family": {"type": "string"},
+        "given-names": {"type": "string"},
+        "family-names": {"type": "string"},
         "orcid": {
           "type": "string",
           "pattern": "^$|^\\d{4}-\\d{4}-\\d{4}-\\d{3}[\\dX]$|^https://orcid\\.org/\\d{4}-\\d{4}-\\d{4}-\\d{3}[\\dX]$"
@@ -97,7 +99,9 @@
       "anyOf": [
         {"required": ["name"]},
         {"required": ["given"]},
-        {"required": ["family"]}
+        {"required": ["family"]},
+        {"required": ["given-names"]},
+        {"required": ["family-names"]}
       ]
     },
     "affiliation": {

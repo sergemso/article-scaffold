@@ -260,8 +260,9 @@ def _normalize_author(
         raw = {}
 
     name = _text(raw.get("name"))
-    given = _text(raw.get("given"))
-    family = _text(raw.get("family"))
+    # CITATION.cff spells these "given-names" and "family-names".
+    given = _text(raw.get("given") or raw.get("given-names"))
+    family = _text(raw.get("family") or raw.get("family-names"))
     if not name:
         name = " ".join(part for part in (given, family) if part)
     if name and not given and not family:
@@ -449,6 +450,14 @@ def _normalize_authors(
     return authors
 
 
+def _zenodo_name(author: dict) -> str:
+    """Zenodo wants "Family name, Given names"; a name already in that form is kept."""
+    name, given, family = author["name"], author["given"], author["family"]
+    if "," in name or not (given and family):
+        return name
+    return f"{family}, {given}"
+
+
 def _normalize_creators(
     data: dict, authors: list[dict]
 ) -> list[dict[str, str]]:
@@ -473,7 +482,7 @@ def _normalize_creators(
         return creators
 
     for author in authors:
-        creator = {"name": author["name"] or "Unknown", "orcid": author["orcid"]}
+        creator = {"name": _zenodo_name(author) or "Unknown", "orcid": author["orcid"]}
         if author["affiliation_names"]:
             creator["affiliation"] = "; ".join(author["affiliation_names"])
         creators.append(creator)
