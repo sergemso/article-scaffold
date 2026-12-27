@@ -11,9 +11,30 @@ from typing import Any
 
 import yaml
 
+
+def _landing():
+    """The sibling ``landing`` module; this file is also loaded standalone, without a package."""
+    try:
+        from . import landing
+    except ImportError:
+        import importlib.util
+        import sys
+
+        cached = sys.modules.get("_article_landing")
+        if cached is not None:
+            return cached
+        spec = importlib.util.spec_from_file_location(
+            "_article_landing", Path(__file__).with_name("landing.py")
+        )
+        landing = importlib.util.module_from_spec(spec)
+        sys.modules["_article_landing"] = landing
+        spec.loader.exec_module(landing)
+    return landing
+
 CONFIG_NAME = "companion.yaml"
 REPO_PATTERN = re.compile(r"^[A-Za-z0-9][A-Za-z0-9-]*/[A-Za-z0-9][A-Za-z0-9._-]*$")
 _KEYS = {"version", "repo", "branch", "include", "exclude"}
+_OPTIONAL = {"landing"}
 
 
 def _string_list(data: dict[str, Any], key: str, *, non_empty: bool) -> list[str]:
@@ -38,7 +59,7 @@ def read_config(root: Path) -> dict[str, Any] | None:
         raise ValueError(f"{CONFIG_NAME}: invalid YAML: {exc}") from exc
     if not isinstance(data, dict):
         raise ValueError(f"{CONFIG_NAME}: must be a mapping")
-    unknown = sorted(set(data) - _KEYS)
+    unknown = sorted(set(data) - _KEYS - _OPTIONAL)
     if unknown:
         raise ValueError(f"{CONFIG_NAME}: unknown keys: {', '.join(unknown)}")
     missing = sorted(_KEYS - set(data))
@@ -52,8 +73,12 @@ def read_config(root: Path) -> dict[str, Any] | None:
     branch = data["branch"]
     if not isinstance(branch, str) or not branch:
         raise ValueError(f"{CONFIG_NAME}: 'branch' must be a non-empty string")
+    use_landing = data.get("landing", True)
+    if not isinstance(use_landing, bool):
+        raise ValueError(f"{CONFIG_NAME}: 'landing' must be true or false")
     return {
         "version": 1,
+        "landing": use_landing,
         "repo": repo,
         "branch": branch,
         "include": _string_list(data, "include", non_empty=True),
@@ -199,7 +224,9 @@ def leak_scan(
     denied = _matcher(config["exclude"])
     private = _private_name(root, config)
     for path in paths:
-        if denied(path):
+        # The landing files come from landing.render, never from the private tree,
+        # so the docs/** deny pattern does not apply to them; their content is still scanned.
+        if denied(path) and path not in _landing().LANDING_FILES:
             problems.append(f"{path}: excluded path is in the snapshot")
         elif path.startswith(PRIVATE_PREFIXES):
             problems.append(
@@ -238,6 +265,38 @@ def plan(root: Path, config: dict[str, Any]) -> dict[str, Any]:
     }
 
 
+def _write_landing(
+    root: Path,
+    config: dict[str, Any],
+    out: Path,
+    included: list[str],
+    extra: list[tuple[str, Path]],
+) -> list[str]:
+    """Write docs/ (landing page and the paper's PDF) into the snapshot; return its paths."""
+    landing = _landing()
+    taken = set(included) | {name for name, _ in extra}
+    clash = sorted(taken & set(landing.LANDING_FILES))
+    if clash:
+        raise CompanionError(f"landing page would overwrite snapshot file: {clash[0]}")
+    pdf = next((src for name, src in extra if name == "manuscript.pdf"), None)
+    if pdf is None:
+        raise CompanionError("landing page needs manuscript.pdf among the artifacts")
+    try:
+        metadata = yaml.safe_load((Path(root) / "metadata.yaml").read_text(encoding="utf-8"))
+        files = landing.render(metadata, config["repo"])
+    except (OSError, yaml.YAMLError, landing.LandingError, TypeError) as exc:
+        raise CompanionError(f"landing page: {exc}") from exc
+    site = out / landing.LANDING_DIR
+    site.mkdir(parents=True, exist_ok=True)
+    paths = []
+    for name, text in files.items():
+        (site / name).write_text(text, encoding="utf-8")
+        paths.append(f"{landing.LANDING_DIR}/{name}")
+    shutil.copyfile(pdf, site / landing.PDF_NAME)
+    paths.append(f"{landing.LANDING_DIR}/{landing.PDF_NAME}")
+    return paths
+
+
 def build(
     root: Path, config: dict[str, Any], out: Path, artifacts: Path | None = None
 ) -> dict[str, Any]:
@@ -263,6 +322,8 @@ def build(
             target.parent.mkdir(parents=True, exist_ok=True)
             shutil.copyfile(source, target)
         paths = included + [name for name, _ in extra]
+        if config.get("landing", True) and artifacts:
+            paths += _write_landing(root, config, out, included, extra)
         problems = leak_scan(root, out, config, paths)
         if problems:
             raise CompanionError("leak scan failed: " + "; ".join(problems))

@@ -71,11 +71,76 @@ def test_build_copies_allowlist_and_artifacts(project: Path, tmp_path: Path) -> 
     assert "supp/s1.pdf" in paths
     assert (snap / "manuscript.pdf").read_bytes() == b"%PDF-1.5 dummy"
     assert any(p.startswith("paper/") for p in paths)
-    assert not any(p.startswith((".github/", "scripts/", "docs/")) for p in paths)
+    assert not any(p.startswith((".github/", "scripts/")) for p in paths)
+    # docs/ holds only the generated landing page (decision 0087), never the private docs.
+    assert {p for p in paths if p.startswith("docs/")} == {
+        "docs/index.html", "docs/robots.txt", "docs/sitemap.xml", "docs/.nojekyll", "docs/paper.pdf"
+    }
     on_disk = sorted(
         p.relative_to(snap).as_posix() for p in snap.rglob("*") if p.is_file()
     )
     assert on_disk == paths
+
+
+def test_landing_page_has_scholar_tags_and_a_same_host_pdf(
+    project: Path, tmp_path: Path
+) -> None:
+    snap = tmp_path / "snap"
+    art = _artifacts(tmp_path)
+    result, _ = _companion(project, "--build", str(snap), "--artifacts", str(art))
+
+    assert result.returncode == 0, result.stderr
+    page = (snap / "docs" / "index.html").read_text()
+    base = "https://test-user.github.io/articles.test_topic.public/"
+    meta = project / "metadata.yaml"
+    meta.write_text(meta.read_text().replace('doi: ""', 'doi: "10.5281/zenodo.1234567"'))
+    snap = tmp_path / "snap2"
+    _companion(project, "--build", str(snap), "--artifacts", str(art))
+    page = (snap / "docs" / "index.html").read_text()
+    for name in ("citation_title", "citation_author", "citation_publication_date",
+                 "citation_online_date", "citation_doi", "citation_abstract", "citation_language"):
+        assert f'<meta name="{name}"' in page, name
+    assert f'<meta name="citation_pdf_url" content="{base}paper.pdf">' in page
+    assert f"<loc>{base}paper.pdf</loc>" in (snap / "docs" / "sitemap.xml").read_text()
+    assert f"Sitemap: {base}sitemap.xml" in (snap / "docs" / "robots.txt").read_text()
+    assert (snap / "docs" / "paper.pdf").read_bytes() == b"%PDF-1.5 dummy"
+    assert "articles.test_topic\"" not in page and "test-user/articles.test_topic<" not in page
+
+
+def test_landing_builds_before_zenodo_has_minted_a_doi(project: Path, tmp_path: Path) -> None:
+    snap = tmp_path / "snap"
+    result, _ = _companion(
+        project, "--build", str(snap), "--artifacts", str(_artifacts(tmp_path))
+    )
+
+    page = (snap / "docs" / "index.html").read_text()
+    assert result.returncode == 0, result.stderr
+    assert "citation_doi" not in page and "doi.org" not in page
+    assert 'name="citation_pdf_url"' in page
+
+
+def test_landing_can_be_switched_off(project: Path, tmp_path: Path) -> None:
+    cfg = project / "companion.yaml"
+    cfg.write_text(cfg.read_text().replace("landing: true", "landing: false"))
+    snap = tmp_path / "snap"
+    _, payload = _companion(
+        project, "--build", str(snap), "--artifacts", str(_artifacts(tmp_path))
+    )
+
+    assert not any(p.startswith("docs/") for p in _paths(payload))
+
+
+def test_private_docs_still_never_reach_the_snapshot(project: Path, tmp_path: Path) -> None:
+    (project / "docs").mkdir(exist_ok=True)
+    (project / "docs" / "index.html").write_text("<p>private</p>")
+    (project / "docs" / "notes.md").write_text("private notes\n")
+    snap = tmp_path / "snap"
+    _, payload = _companion(
+        project, "--build", str(snap), "--artifacts", str(_artifacts(tmp_path))
+    )
+
+    assert "docs/notes.md" not in _paths(payload)
+    assert "private" not in (snap / "docs" / "index.html").read_text()
 
 
 def test_snapshot_metadata_names_only_the_companion(project: Path, tmp_path: Path) -> None:

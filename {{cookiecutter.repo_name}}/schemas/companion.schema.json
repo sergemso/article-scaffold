@@ -21,6 +21,10 @@
     "exclude": {
       "type": "array",
       "items": {"type": "string", "minLength": 1}
+    },
+    "landing": {
+      "type": "boolean",
+      "description": "Write a GitHub Pages landing page under docs/ in the snapshot (default true)."
     }
   }
 }
