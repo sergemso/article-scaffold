@@ -7,6 +7,12 @@ generated repo as `template_version` in `template.json`.
 
 ## [Unreleased]
 
+### Fixed
+
+- `.zenodo.json` names each creator as "Family name, Given names". It used to copy the display
+  name, which Zenodo records as the family name. A `creators:` list in `metadata.yaml` is still
+  written as given.
+
 ### Added
 
 - `publish-companion.yml` deposits the PDF and the DOCX on Zenodo as separate files, with one

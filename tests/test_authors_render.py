@@ -110,7 +110,10 @@ def test_three_authors_agree_across_all_outputs(tmp_path: Path) -> None:
     assert "orcid" not in cff["authors"][2]
 
     zenodo = json.loads((project / ".zenodo.json").read_text())
-    assert {creator["name"] for creator in zenodo["creators"]} == names
+    assert [creator["name"] for creator in zenodo["creators"]] == [
+        ", ".join(p for p in (a.get("family-names"), a.get("given-names")) if p)
+        for a in cff["authors"]
+    ]
     assert zenodo["creators"][0]["orcid"] == "0000-0002-1825-0097"
 
     readme = (project / "README.md").read_text()

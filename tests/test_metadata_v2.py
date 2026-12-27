@@ -138,7 +138,7 @@ def test_multi_author_and_affiliation_mapping(metadata_core) -> None:
     assert normalized["_authors"][0]["email"] == "ada@example.org"
     assert normalized["_affiliations"]["afi"]["ror"] == "https://ror.org/02mhbdp94"
     assert [creator["name"] for creator in normalized["_creators"]] == [
-        "Ada Lovelace",
+        "Lovelace, Ada",
         "Plato",
     ]
     assert normalized["_creators"][0]["affiliation"] == "Analytical Engine Institute"

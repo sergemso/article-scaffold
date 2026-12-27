@@ -449,6 +449,14 @@ def _normalize_authors(
     return authors
 
 
+def _zenodo_name(author: dict) -> str:
+    """Zenodo wants "Family name, Given names"; a name already in that form is kept."""
+    name, given, family = author["name"], author["given"], author["family"]
+    if "," in name or not (given and family):
+        return name
+    return f"{family}, {given}"
+
+
 def _normalize_creators(
     data: dict, authors: list[dict]
 ) -> list[dict[str, str]]:
@@ -473,7 +481,7 @@ def _normalize_creators(
         return creators
 
     for author in authors:
-        creator = {"name": author["name"] or "Unknown", "orcid": author["orcid"]}
+        creator = {"name": _zenodo_name(author) or "Unknown", "orcid": author["orcid"]}
         if author["affiliation_names"]:
             creator["affiliation"] = "; ".join(author["affiliation_names"])
         creators.append(creator)
