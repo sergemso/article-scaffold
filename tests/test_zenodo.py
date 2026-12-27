@@ -130,3 +130,18 @@ def test_author_name_is_family_first(tmp_path: Path, author: dict, expected: str
     result = run(project, "make", "metadata")
     assert result.returncode == 0, result.stderr + result.stdout
     assert [creator["name"] for creator in _load(project)["creators"]] == [expected]
+
+
+def test_cff_style_name_keys_are_read(tmp_path: Path) -> None:
+    project = render(tmp_path=tmp_path)
+    path = project / "metadata.yaml"
+    metadata = yaml.safe_load(path.read_text())
+    metadata["authors"] = [{"given-names": "Ada", "family-names": "Lovelace"}]
+    metadata.pop("creators", None)
+    path.write_text(yaml.safe_dump(metadata, sort_keys=False, allow_unicode=True))
+    result = run(project, "make", "metadata")
+    assert result.returncode == 0, result.stderr + result.stdout
+    assert [creator["name"] for creator in _load(project)["creators"]] == ["Lovelace, Ada"]
+    cff = yaml.safe_load((project / "CITATION.cff").read_text())
+    assert cff["authors"][0]["family-names"] == "Lovelace"
+    assert cff["authors"][0]["given-names"] == "Ada"

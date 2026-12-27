@@ -260,8 +260,9 @@ def _normalize_author(
         raw = {}
 
     name = _text(raw.get("name"))
-    given = _text(raw.get("given"))
-    family = _text(raw.get("family"))
+    # CITATION.cff spells these "given-names" and "family-names".
+    given = _text(raw.get("given") or raw.get("given-names"))
+    family = _text(raw.get("family") or raw.get("family-names"))
     if not name:
         name = " ".join(part for part in (given, family) if part)
     if name and not given and not family:
