@@ -99,61 +99,25 @@ companion release.
 
 ## Automatic upgrade pull requests
 
-A generated repo includes `.github/workflows/upgrade.yml`. Every Monday (and on
-demand from the Actions tab) it runs `upgrade --plan`; when the template has a
-newer commit it runs `upgrade --apply --commit` on a branch `upgrade/<sha>`,
-pushes it and opens a pull request. The PR lists applied, conflicted and skipped
-files. With conflicts it is a draft and the markers are committed. It never runs
-`--finish`: check out the branch, resolve, run `upgrade --finish`, then commit and
-push.
+The scaffold's `upgrade-articles.yml` opens them (decision 0087), every Monday and on
+demand from its Actions tab. Article repos hold no workflow and no secret for this: the
+scaffold's GitHub App mints a token per run. For each non-archived repository with a
+`template.json` under an owner in `APP_OWNERS` it plans the upgrade, applies it on a branch
+`upgrade/<sha>`, pushes and opens a pull request. The PR lists applied, conflicted and
+skipped files. With conflicts it is a draft and the markers are committed. It never runs
+`--finish`: check out the branch, resolve, run `upgrade --finish`, then commit and push.
 
-It is opt-in by its requirements, and otherwise only prints a notice:
+It needs:
 
-- `template` in `template.json` is a public `https://` URL. A local path or an
-  SSH URL cannot be reached from the runner.
-- `template_commit` is set (the template was a git checkout when you generated).
-- Settings > Actions > General > "Allow GitHub Actions to create and approve pull
-  requests" is on.
-- Optional: an `UPGRADE_TOKEN` secret (below). Without it, upgrades that change
-  files under `.github/workflows/` fail at the push, and the checks of the PR it
-  opens wait for someone to approve them.
+- the App installed on the owner, with Contents, Workflows and Pull requests read and write;
+- `template` in `template.json` to be a public `https://` URL and `template_commit` to be set.
 
-The job has `contents: write` and `pull-requests: write`, nothing else. It
-installs `cookiecutter==2.7.1` on the runner and does not add it to your repo.
-Delete the workflow file if you do not want scheduled upgrades.
+A repository whose upgrade is refused fails the run. The logs are public, so repositories
+are numbered, not named; run `upgrade --plan` in a repository to see its refusal.
+Run it with `dry_run` to see what it would open.
 
-### Setting up `UPGRADE_TOKEN`
-
-The template ships workflows, so a template upgrade usually changes files under
-`.github/workflows/`. In practice GitHub rejects a push that does so when it is made
-with the default `GITHUB_TOKEN` (reported by users; the docs do not mention it). GitHub's
-documentation does say that events caused by `GITHUB_TOKEN` do not start new workflow
-runs, except that `pull_request` runs for `opened`, `synchronize` and `reopened` wait for
-approval, and that a personal access token or GitHub App token avoids this. The token
-belongs to the generated repo, not to the template: the template is read over public
-HTTPS with no credentials.
-
-1. On GitHub: profile picture > Settings > Developer settings > Personal access
-   tokens > Fine-grained tokens > Generate new token.
-2. Name it (for example `upgrade-<repo>`) and choose an expiration. Note the date.
-3. Under Repository access choose "Only select repositories" and pick this repo.
-4. Under Repository permissions set Contents: write, Pull requests: write and
-   Workflows: write (Workflows has no read option). Generate the token and copy it.
-5. In the repo: Settings > Secrets and variables > Actions > New repository secret.
-   Name `UPGRADE_TOKEN`, paste the token.
-6. Check it: Actions > "Template upgrade" > Run workflow. When the template has a
-   newer commit, the run should push `upgrade/<sha>` and open a PR, and the PR's
-   checks should start without approval.
-
-The token acts as you, so the PR and pushes carry your name, and it stops working at
-its expiry; the workflow then falls back to `GITHUB_TOKEN` and upgrades that touch
-workflow files fail again. Renew it before the date from step 2. Delete the secret to
-go back to the default behaviour.
-
-GitHub's own pages: [fine-grained personal access
-tokens](https://docs.github.com/en/authentication/keeping-your-account-and-data-secure/managing-your-personal-access-tokens),
-[repository permissions for them](https://docs.github.com/en/rest/authentication/permissions-required-for-fine-grained-personal-access-tokens)
-and [using secrets in Actions](https://docs.github.com/en/actions/security-for-github-actions/security-guides/using-secrets-in-github-actions).
+A repository generated before this still has `.github/workflows/upgrade.yml`. The first
+upgrade pull request removes it; delete its `UPGRADE_TOKEN` secret, if any, once merged.
 
 ## Why not cruft or Copier
 

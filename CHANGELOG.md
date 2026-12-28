@@ -7,8 +7,16 @@ generated repo as `template_version` in `template.json`.
 
 ## [Unreleased]
 
+### Changed
+
+- Upgrade pull requests are opened by the scaffold's `upgrade-articles.yml` with the GitHub App
+  token. Generated repos no longer ship `upgrade.yml` and no workflow reads `UPGRADE_TOKEN`.
+
 ### Fixed
 
+- A repo made by `bootstrap-article.yml` records `template_commit` and the template's URL in
+  `template.json`. Both were unusable, so its upgrades were refused.
+- The bootstrap job no longer fails in its summary step after creating the repo.
 - `.zenodo.json` names each creator as "Family name, Given names". It used to copy the display
   name, which Zenodo records as the family name. A `creators:` list in `metadata.yaml` is still
   written as given.

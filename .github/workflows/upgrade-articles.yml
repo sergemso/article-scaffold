@@ -1,0 +1,118 @@
+# Open template upgrade pull requests in every article repo, weekly and on demand.
+#
+# Decision 0087. It runs here, with the App token (decision 0062), so article repos hold
+# no secret and nothing expires. This repo is public and so are its logs: repo names are
+# masked and repos are reported by number. To see which is which, run
+# `python3 -m scripts.article upgrade --plan` in the repo.
+#
+# A refused upgrade fails the run: a repo that cannot be upgraded must not look healthy.
+
+name: Upgrade articles
+
+"on":
+  schedule:
+    - cron: "23 5 * * 1"
+  workflow_dispatch:
+    inputs:
+      dry_run:
+        description: "Report what would be opened; push nothing"
+        type: boolean
+        default: false
+
+permissions:
+  contents: read
+
+concurrency:
+  group: upgrade-articles
+  cancel-in-progress: false
+
+jobs:
+  owners:
+    name: List owners
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions: {}
+    outputs:
+      owners: ${{ steps.list.outputs.owners }}
+    steps:
+      - name: Read APP_OWNERS
+        id: list
+        env:
+          APP_OWNERS: ${{ vars.APP_OWNERS }}
+        run: |
+          set -euo pipefail
+          printf '%s\n' "$APP_OWNERS" | tr -d '\r' | sed '/^[[:space:]]*$/d' \
+            | jq -R . | jq -sc . > owners.json
+          echo "owners=$(cat owners.json)" >> "$GITHUB_OUTPUT"
+
+  upgrade:
+    name: Upgrade ${{ matrix.owner }}
+    needs: owners
+    if: needs.owners.outputs.owners != '[]'
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    permissions:
+      contents: read
+    strategy:
+      fail-fast: false
+      matrix:
+        owner: ${{ fromJSON(needs.owners.outputs.owners) }}
+    steps:
+      - name: Checkout article-scaffold
+        uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+
+      - name: Setup Python
+        uses: actions/setup-python@v7
+        with:
+          python-version: '3.12'
+
+      - name: Install cookiecutter
+        run: pip install "cookiecutter==2.7.1" pyyaml
+
+      - name: Mint read-only installation token
+        id: read_token
+        uses: ./.github/actions/app-token
+        with:
+          app-id: ${{ vars.APP_ID }}
+          allowed-owners: ${{ vars.APP_OWNERS }}
+          private-key: ${{ secrets.APP_PRIVATE_KEY }}
+          owner: ${{ matrix.owner }}
+          permission-contents: read
+
+      - name: List article repositories
+        id: repos
+        env:
+          GH_TOKEN: ${{ steps.read_token.outputs.token }}
+          OWNER: ${{ matrix.owner }}
+        run: |
+          set -euo pipefail
+          set +x
+          python3 scripts/upgrade_articles.py list
+
+      - name: Mint write token for those repositories
+        id: write_token
+        if: steps.repos.outputs.repos != ''
+        uses: ./.github/actions/app-token
+        with:
+          app-id: ${{ vars.APP_ID }}
+          allowed-owners: ${{ vars.APP_OWNERS }}
+          private-key: ${{ secrets.APP_PRIVATE_KEY }}
+          owner: ${{ matrix.owner }}
+          repositories: ${{ steps.repos.outputs.repos }}
+          permission-contents: write
+          permission-pull-requests: write
+          permission-workflows: write
+
+      - name: Upgrade
+        if: steps.repos.outputs.repos != ''
+        env:
+          GH_TOKEN: ${{ steps.write_token.outputs.token }}
+          OWNER: ${{ matrix.owner }}
+          REPOS: ${{ steps.repos.outputs.repos }}
+          DRY_RUN: ${{ inputs.dry_run }}
+        run: |
+          set -euo pipefail
+          set +x
+          python3 scripts/upgrade_articles.py run

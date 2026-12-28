@@ -44,6 +44,10 @@ inputs:
     description: "Narrow to `read` or `write`; empty inherits the app grant"
     required: false
     default: ""
+  permission-pull-requests:
+    description: "Narrow to `read` or `write`; empty inherits the app grant"
+    required: false
+    default: ""
 
 outputs:
   token:
@@ -75,3 +79,4 @@ runs:
         permission-contents: ${{ inputs.permission-contents }}
         permission-workflows: ${{ inputs.permission-workflows }}
         permission-actions: ${{ inputs.permission-actions }}
+        permission-pull-requests: ${{ inputs.permission-pull-requests }}

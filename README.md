@@ -155,7 +155,8 @@ Switching the companion on in Zenodo stays manual. See [docs/companion.md](docs/
 
 ## Keeping repos current
 
-A generated repo never updates itself. From a clean tree in the article repo:
+The scaffold opens upgrade pull requests weekly for the owners its GitHub App covers
+([docs/upgrading.md](docs/upgrading.md)). By hand, from a clean tree in the article repo:
 
 ```bash
 python3 -m scripts.article upgrade --plan
