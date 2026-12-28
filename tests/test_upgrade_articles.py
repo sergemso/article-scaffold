@@ -204,3 +204,32 @@ def test_list_keeps_an_unreadable_repo_and_never_prints_a_traceback(monkeypatch,
     monkeypatch.setenv("OWNER", "acme")
     assert upgrade_articles.main(["list"]) == 1
     assert "secret" not in capsys.readouterr().out
+
+
+def test_each_render_runs_its_own_generator(remote, tmp_path, upgrade_template):
+    """A template change to what the generator writes must be in the upgrade commit."""
+    newer = tmp_path / "tpl-c"
+    _git(tmp_path, "clone", "--quiet", upgrade_template["path"], str(newer))
+    generator = newer / "{{cookiecutter.repo_name}}" / "scripts" / "article" / "metadata.py"
+    old = 'return f"{family}, {given}"'
+    text = generator.read_text(encoding="utf-8")
+    assert old in text
+    generator.write_text(text.replace(old, 'return f"{family}; {given}"'), encoding="utf-8")
+    _git(newer, "-c", "user.name=t", "-c", "user.email=t@invalid", "commit", "-qam", "C")
+    config = Path(os.environ["HOME"]) / ".gitconfig"
+    config.write_text(config.read_text().replace(upgrade_template["path"], str(newer)))
+    # An author with two names, so that the generator has a comma to change.
+    project = remote["project"]
+    path = project / "template.json"
+    stamp = json.loads(path.read_text(encoding="utf-8"))
+    stamp["context"]["cookiecutter"]["author_name"] = "Jane Doe"
+    path.write_text(json.dumps(stamp), encoding="utf-8")
+    metadata = project / "metadata.yaml"
+    metadata.write_text(metadata.read_text(encoding="utf-8").replace("Your Name", "Jane Doe"),
+                        encoding="utf-8")
+    run(project, "make", "metadata", check=True)
+    _commit_and_push(remote)
+
+    assert upgrade_articles.main(["run"]) == 0
+    branch = _branches(remote)[0]
+    assert "Doe; Jane" in _git(remote["bare"], "show", f"{branch}:.zenodo.json")

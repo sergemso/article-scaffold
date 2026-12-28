@@ -24,6 +24,14 @@ from pathlib import Path
 
 ENGINE = Path(__file__).resolve().parents[1] / "{{cookiecutter.repo_name}}"
 _SECRETS = ("GH_TOKEN", "GITHUB_TOKEN")
+# The engine goes on this one process's path, not in PYTHONPATH: the render hooks would
+# inherit that and run the current generator in place of each template's own.
+_LAUNCH = """
+import sys
+sys.path.insert(0, sys.argv.pop(1))
+from scripts.article.cli import main
+sys.exit(main())
+"""
 
 
 class Failed(Exception):
@@ -79,7 +87,8 @@ def _engine_env() -> dict[str, str]:
     env = {k: v for k, v in os.environ.items() if k not in _SECRETS}
     # The last one stops the hand-over to the target template's upgrade code, which would
     # run from the article directory. This checkout's code already is the current one.
-    env.update(PYTHONPATH=str(ENGINE), PYTHONSAFEPATH="1", ARTICLE_UPGRADE_ENGINE="target")
+    env.pop("PYTHONPATH", None)
+    env.update(PYTHONSAFEPATH="1", ARTICLE_UPGRADE_ENGINE="target")
     for who in ("AUTHOR", "COMMITTER"):
         env[f"GIT_{who}_NAME"] = "github-actions[bot]"
         env[f"GIT_{who}_EMAIL"] = "41898282+github-actions[bot]@users.noreply.github.com"
@@ -92,7 +101,7 @@ def _engine(project: Path, *args: str) -> dict:
     empty = project.parent / "empty"
     empty.mkdir(exist_ok=True)
     result = _run(
-        [sys.executable, "-m", "scripts.article", "--root", str(project), "upgrade", *args,
+        [sys.executable, "-c", _LAUNCH, str(ENGINE), "--root", str(project), "upgrade", *args,
          "--json"],
         cwd=empty, env=_engine_env(),
     )
