@@ -47,6 +47,7 @@ def remote(tmp_path: Path, upgrade_project: Path, upgrade_template: dict, monkey
     shim.mkdir()
     gh = shim / "gh"
     gh.write_text(f'#!/bin/sh\nprintf "%s\\n" "$*" >> "{tmp_path / "gh.log"}"\n'
+                  'if [ "$2" = list ]; then echo "${PR_COUNT:-1}"; fi\n'
                   '[ -z "$GH_FAILS" ]\n', encoding="utf-8")
     gh.chmod(0o755)
     monkeypatch.setenv("HOME", str(home))
@@ -54,6 +55,7 @@ def remote(tmp_path: Path, upgrade_project: Path, upgrade_template: dict, monkey
     monkeypatch.setenv("GH_TOKEN", "secret-token")
     monkeypatch.setenv("OWNER", "acme")
     monkeypatch.setenv("REPOS", "articles.x")
+    monkeypatch.setenv("TEMPLATE_URL", TEMPLATE_URL)
     monkeypatch.delenv("DRY_RUN", raising=False)
     return {"bare": bare, "gh_log": tmp_path / "gh.log", "project": upgrade_project}
 
@@ -62,7 +64,9 @@ def _branches(remote: dict) -> list[str]:
     return _git(remote["bare"], "branch", "--list", "upgrade/*").split()
 
 
-def test_it_pushes_a_branch_and_opens_a_pull_request_without_naming_the_repo(remote, capsys):
+def test_it_pushes_a_branch_and_opens_a_pull_request_without_naming_the_repo(
+    remote, monkeypatch, capsys
+):
     assert upgrade_articles.main(["run"]) == 0
 
     out = capsys.readouterr().out
@@ -71,7 +75,11 @@ def test_it_pushes_a_branch_and_opens_a_pull_request_without_naming_the_repo(rem
     assert remote["gh_log"].read_text().startswith("pr create -R acme/articles.x --base ")
 
     assert upgrade_articles.main(["run"]) == 0
-    assert "already exists" in capsys.readouterr().out
+    assert "already has a pull request" in capsys.readouterr().out
+
+    monkeypatch.setenv("PR_COUNT", "0")
+    assert upgrade_articles.main(["run"]) == 1
+    assert "has no pull request" in capsys.readouterr().out
 
 
 def test_dry_run_pushes_nothing(remote, monkeypatch, capsys):
@@ -138,3 +146,61 @@ def test_bootstrap_renders_from_an_absolute_path_and_records_the_url():
 
     assert '"$OUTPUT_DIR" "$GITHUB_WORKSPACE"' in text
     assert ".template = $url" in text and ".template_commit != null" in text
+
+
+def _commit_and_push(remote: dict) -> None:
+    project = remote["project"]
+    run(project, "git", "add", "-A", check=True)
+    run(project, "git", "commit", "-qm", "change", check=True)
+    _git(project, "push", "--quiet", "--no-verify", str(remote["bare"]), "HEAD")
+
+
+@pytest.mark.parametrize(("key", "value"), [
+    ("template", "https://example.test/evil"),
+    ("template", "./evil.bundle"),
+    ("template_commit", "--force"),
+    ("title", "{{ cycler.__init__ }}"),
+    ("default_branch", 'x"; import os #'),
+    ("version", '1"; import os #'),
+    ("_copy_without_render", "x"),
+])
+def test_a_stamp_that_could_run_code_is_refused(remote, capsys, key, value):
+    path = remote["project"] / "template.json"
+    stamp = json.loads(path.read_text(encoding="utf-8"))
+    target = stamp if key.startswith("template") else stamp["context"]["cookiecutter"]
+    target[key] = value
+    path.write_text(json.dumps(stamp), encoding="utf-8")
+    _commit_and_push(remote)
+
+    assert upgrade_articles.main(["run"]) == 1
+    assert "refused" in capsys.readouterr().out
+    assert _branches(remote) == []
+
+
+def test_a_symlink_is_refused(remote, capsys):
+    (remote["project"] / "link").symlink_to("/etc/hostname")
+    _commit_and_push(remote)
+
+    assert upgrade_articles.main(["run"]) == 1
+    assert "symlink" in capsys.readouterr().out
+
+
+def test_list_keeps_an_unreadable_repo_and_never_prints_a_traceback(monkeypatch, capsys):
+    def fake(args, *_a, **_k):
+        if "installation/repositories?per_page=100" in args:
+            return subprocess.CompletedProcess(args, 0, "acme/a\nacme/b\nacme/c\n", "")
+        if "repos/acme/a/" in args[2]:
+            raise subprocess.TimeoutExpired(args, 1)
+        code, err = (1, "HTTP 404") if "repos/acme/b/" in args[2] else (1, "HTTP 502")
+        return subprocess.CompletedProcess(args, code, "", err)
+
+    monkeypatch.setattr(upgrade_articles, "_run", fake)
+    assert upgrade_articles.list_repos("acme") == ["a", "c"]
+
+    def boom(owner):
+        raise subprocess.TimeoutExpired(["gh", "repos/acme/secret"], 1)
+
+    monkeypatch.setattr(upgrade_articles, "list_repos", boom)
+    monkeypatch.setenv("OWNER", "acme")
+    assert upgrade_articles.main(["list"]) == 1
+    assert "secret" not in capsys.readouterr().out

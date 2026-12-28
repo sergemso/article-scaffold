@@ -10,7 +10,7 @@ accepted-by: Sergei Strebulaev
 
 ## Decision
 
-`upgrade-articles.yml` in the scaffold replaces the article-side `upgrade.yml`. It runs weekly, takes every non-archived repo with a `template.json` under each allowed owner, runs the scaffold's own upgrade code on a checkout, and opens the pull request. It imports and runs no article code, and the upgrade process gets no token. The App of 0062 also gets Pull requests write. Logs name no repo and no file. A refused upgrade fails the run.
+`upgrade-articles.yml` in the scaffold replaces the article-side `upgrade.yml`. It runs weekly, takes every non-archived repo with a `template.json` under each allowed owner, runs the scaffold's own upgrade code on a checkout, and opens the pull request. It imports and runs no article code, and the upgrade process gets no token in its environment. Because the render runs template hooks in a job that holds the key, it refuses a `template.json` that names another template or could inject code, and a repo with symlinks. The App of 0062 also gets Pull requests write. Logs name no repo and no file. A refused upgrade fails the run.
 
 ## Why
 

@@ -107,6 +107,15 @@ scaffold's GitHub App mints a token per run. For each non-archived repository wi
 skipped files. With conflicts it is a draft and the markers are committed. It never runs
 `--finish`: check out the branch, resolve, run `upgrade --finish`, then commit and push.
 
+The template's hooks run during the render, so a repository is also refused when its
+`template.json` names another template, holds `{{`, `{%` or `{#` in an answer, or when it
+holds a symlink.
+
+A repository made by the bootstrap workflow before this has `"template": "."` and a null
+`template_commit`. Set `template` to the scaffold's URL and `template_commit` to the commit
+its bootstrap run used (`gh run list -w bootstrap-article.yml --json createdAt,headSha` in
+the scaffold), then commit.
+
 It needs:
 
 - the App installed on the owner, with Contents, Workflows and Pull requests read and write;

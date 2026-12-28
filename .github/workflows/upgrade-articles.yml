@@ -112,6 +112,7 @@ jobs:
           OWNER: ${{ matrix.owner }}
           REPOS: ${{ steps.repos.outputs.repos }}
           DRY_RUN: ${{ inputs.dry_run }}
+          TEMPLATE_URL: ${{ github.server_url }}/${{ github.repository }}
         run: |
           set -euo pipefail
           set +x

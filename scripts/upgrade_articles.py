@@ -7,7 +7,8 @@ by number only; file names go into the pull request, never into the output.
 
 ``list`` writes the repo names to ``$GITHUB_OUTPUT``; ``run`` upgrades the repos in
 ``$REPOS``. The upgrade code is the scaffold checkout's own: no article code is
-imported or run.
+imported or run. The render executes template hooks with values from the article's
+``template.json``, so that file is checked first (``_check_article``).
 """
 
 from __future__ import annotations
@@ -15,6 +16,7 @@ from __future__ import annotations
 import base64
 import json
 import os
+import re
 import subprocess
 import sys
 import tempfile
@@ -50,11 +52,14 @@ def list_repos(owner: str) -> list[str]:
         repo_owner, _, name = full.partition("/")
         if repo_owner != owner or name.endswith(".public"):
             continue
-        found = _run(["gh", "api", f"repos/{full}/contents/template.json", "--silent"])
-        if found.returncode == 0:
+        try:
+            found = _run(["gh", "api", f"repos/{full}/contents/template.json", "--silent"])
+        except subprocess.TimeoutExpired:
+            found = None
+        # Only a clear "no such file" drops a repo. On any other error it stays listed,
+        # so that `run` reports it by number and the other repos are still upgraded.
+        if found is None or found.returncode == 0 or "HTTP 404" not in found.stderr:
             repos.append(name)
-        elif "HTTP 404" not in found.stderr:
-            raise Failed("reading template.json failed")
     return sorted(repos)
 
 
@@ -97,6 +102,41 @@ def _engine(project: Path, *args: str) -> dict:
         raise Failed("the upgrade code gave no result") from None
 
 
+def _check_article(project: Path) -> bool:
+    """Refuse what would let an article run code here. False when it is not an article.
+
+    The job holds the App key and a write token. The template's hooks run during the
+    render, so the template must be this scaffold and the answers must be plain text.
+    """
+    if any(line.startswith("120000 ") for line in
+           _ok("listing files", ["git", "ls-files", "-s"], cwd=project).splitlines()):
+        raise Failed("refused: the repo holds a symlink")  # a rewrite would follow it
+    path = project / "template.json"
+    if not path.is_file():
+        return False
+    try:
+        stamp = json.loads(path.read_text(encoding="utf-8"))
+        template, commit = stamp["template"], stamp.get("template_commit")
+        context = stamp["context"]["cookiecutter"]
+        items = list(context.items())
+    except (ValueError, KeyError, TypeError, AttributeError):
+        raise Failed("refused: U002") from None
+    if template != os.environ["TEMPLATE_URL"]:
+        raise Failed("refused: template.json does not name this scaffold's URL")
+    if commit is not None and not re.fullmatch(r"[0-9a-f]{40}", str(commit)):
+        raise Failed("refused: template_commit is not a full commit id")
+    plain = all(
+        not key.startswith("_") and isinstance(value, str)
+        and not any(mark in value for mark in ("{{", "{%", "{#"))
+        for key, value in items
+    )
+    # The hooks paste these two into Python source without escaping them.
+    if not (plain and context.get("default_branch", "main") in ("main", "master")
+            and re.fullmatch(r"[0-9A-Za-z.+-]*", context.get("version", ""))):
+        raise Failed("refused: unsafe value in template.json context")
+    return True
+
+
 def _body(applied: dict) -> str:
     lines = [
         "Automated upgrade of this repository to a newer commit of its template.",
@@ -124,6 +164,8 @@ def upgrade(owner: str, name: str, work: Path, *, dry_run: bool) -> str:
     project = work / "repo"
     _ok("clone", ["git", "clone", "--quiet", "--", f"https://github.com/{owner}/{name}.git",
                   str(project)], env=_git_auth())
+    if not _check_article(project):
+        return "not an article"
     plan = _engine(project, "--plan")
     if plan.get("refusals"):
         raise Failed("refused: " + ", ".join(r["code"] for r in plan["refusals"]))
@@ -133,7 +175,13 @@ def upgrade(owner: str, name: str, work: Path, *, dry_run: bool) -> str:
     branch = f"upgrade/{new[:8]}"
     if _ok("reading branches", ["git", "ls-remote", "--heads", "origin", branch],
            cwd=project, env=_git_auth()):
-        return f"branch {branch} already exists"
+        found = _ok("reading pull requests", [
+            "gh", "pr", "list", "-R", f"{owner}/{name}", "--head", branch, "--state", "all",
+            "--json", "number", "--jq", "length",
+        ]).strip()
+        if found == "0":  # left by an interrupted run, or pushed by hand
+            raise Failed(f"branch {branch} has no pull request; open one or delete it")
+        return f"branch {branch} already has a pull request"
     base = _ok("reading the default branch", ["git", "rev-parse", "--abbrev-ref", "HEAD"],
                cwd=project).strip()
     applied = _engine(project, "--apply", "--commit", "--to", new)
@@ -153,7 +201,7 @@ def upgrade(owner: str, name: str, work: Path, *, dry_run: bool) -> str:
             "gh", "pr", "create", "-R", f"{owner}/{name}", "--base", base, "--head", branch,
             "--title", f"Upgrade to template {new[:8]}", "--body-file", str(body), *draft,
         ])
-    except Failed:
+    except BaseException:
         # A branch without a pull request would make every later run skip in silence.
         _run(["git", "push", "--quiet", "origin", "--delete", branch], cwd=project,
              env=_git_auth())
@@ -166,8 +214,8 @@ def main(argv: list[str]) -> int:
     if argv == ["list"]:
         try:
             repos = list_repos(owner)
-        except Failed as exc:
-            print(f"::error::{exc}")
+        except Exception as exc:  # a traceback would print a command that names a repo
+            print(f"::error::{exc if isinstance(exc, Failed) else type(exc).__name__}")
             return 1
         for name in repos:
             print(f"::add-mask::{name}")
