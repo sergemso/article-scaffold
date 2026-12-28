@@ -139,6 +139,6 @@ def test_upgrading_doc_describes_the_command_and_keeps_the_manual_fallback() -> 
 
     for needle in ("upgrade --plan", "upgrade --apply", "upgrade --finish", "make upgrade"):
         assert needle in text, f"upgrading.md does not mention {needle}"
-    assert "Automatic upgrade pull requests" in text and "upgrade.yml" in text
+    assert "Automatic upgrade pull requests" in text and "upgrade-articles.yml" in text
     assert "Three-way merge by hand" in text
     assert "docs/migrating-to-v2.md" in text

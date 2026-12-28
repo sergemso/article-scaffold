@@ -205,7 +205,7 @@ jobs:
           # from the workflow inputs (passed as positional key=value pairs).
           # The `date` input is computed at render time so the user does
           # not need to think about it.
-          cookiecutter --no-input --output-dir "$OUTPUT_DIR" . \
+          cookiecutter --no-input --output-dir "$OUTPUT_DIR" "$GITHUB_WORKSPACE" \
             topic="$TOPIC" \
             title="$TITLE" \
             subtitle="$SUBTITLE" \
@@ -229,6 +229,19 @@ jobs:
           echo "Rendered to: $PROJECT_DIR"
           echo "---"
           find "$PROJECT_DIR" -type f | sort
+
+      # The hook stamps the commit from the template path, which is why it is absolute
+      # above. The path itself means nothing outside this run: record the public URL.
+      - name: Record where the template lives
+        env:
+          PROJECT_DIR: ${{ steps.cookiecutter.outputs.project_dir }}
+        run: |
+          set -euo pipefail
+          STAMP="$PROJECT_DIR/template.json"
+          jq --arg url "$GITHUB_SERVER_URL/$GITHUB_REPOSITORY" '.template = $url' \
+            "$STAMP" > "$RUNNER_TEMP/template.json"
+          cp "$RUNNER_TEMP/template.json" "$STAMP"
+          jq -e '.template_commit != null' "$STAMP" > /dev/null
 
       - name: Verify rendered repo validates
         env:
@@ -352,6 +365,7 @@ jobs:
           git remote set-url origin "https://github.com/${REPO_FULL}.git"
 
           echo "repo_url=https://github.com/$REPO_FULL" >> "$GITHUB_OUTPUT"
+          echo "default_branch=$DEFAULT_BRANCH" >> "$GITHUB_OUTPUT"
           echo "repo_full=$REPO_FULL" >> "$GITHUB_OUTPUT"
           echo "::notice::Created ${REPO_VISIBILITY} repo at https://github.com/$REPO_FULL"
 
@@ -359,6 +373,7 @@ jobs:
         if: always()
         env:
           REPO_URL: ${{ steps.create.outputs.repo_url }}
+          DEFAULT_BRANCH: ${{ steps.create.outputs.default_branch }}
           OWNER: ${{ steps.validate.outputs.owner }}
           REPO_NAME: ${{ steps.validate.outputs.repo_name }}
           REPO_VISIBILITY: ${{ inputs.repo_visibility }}
@@ -376,7 +391,6 @@ jobs:
               echo "|-------|-------|"
               echo "| Repo | [\`${OWNER}/${REPO_NAME}\`](${REPO_URL}) |"
               echo "| Visibility | \`${REPO_VISIBILITY}\` |"
-              DEFAULT_BRANCH="$(cd "$PROJECT_DIR" && git rev-parse --abbrev-ref HEAD)"
               echo "| Default branch | \`${DEFAULT_BRANCH}\` |"
               echo "| Version | \`${VERSION}\` (${VERSION_LABEL}) |"
               echo "| Author | ${AUTHOR_NAME} (ORCID ${AUTHOR_ORCID}) |"

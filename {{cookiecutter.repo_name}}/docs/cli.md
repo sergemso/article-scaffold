@@ -160,9 +160,9 @@ python3 -m scripts.article upgrade --finish [--regenerate] [--json]   # after re
   updates `template_version` and `template_commit` and stages the result for you to
   review and commit.
 
-`make upgrade` runs `--plan`. `.github/workflows/upgrade.yml` runs it weekly and
-opens a pull request; see the template's `docs/upgrading.md` ("Automatic upgrade
-pull requests"). A repository generated before this command existed
+`make upgrade` runs `--plan`. The template repository can also open upgrade pull
+requests on a schedule; see its `docs/upgrading.md` ("Automatic upgrade pull
+requests"). A repository generated before this command existed
 installs it once with the template's `scripts/bootstrap-upgrader.py`; see the
 template's `docs/upgrading.md`. The shape of the `--json` output is
 `schemas/upgrade.schema.json`. Exit code `1` also covers refusals and
